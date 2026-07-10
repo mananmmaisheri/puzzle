@@ -3,50 +3,182 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Unlock, Search, X, Eye } from 'lucide-react';
 import { cn } from './utils';
 
-const CORRECT_CODE = "7392";
+/* ========================================================================== */
+/*                      DATA STRUCTURE DEFINITIONS (DSA)                      */
+/* ========================================================================== */
 
-const CLUES = [
+// 1. STACK (Last-In, First-Out)
+// Used to manage the user's password input. When they type a number, it's pushed.
+// When they press backspace, the last digit is popped.
+class Stack {
+  constructor() {
+    this.items = [];
+  }
+  push(element) {
+    this.items.push(element);
+  }
+  pop() {
+    if (this.isEmpty()) return null;
+    return this.items.pop();
+  }
+  isEmpty() {
+    return this.items.length === 0;
+  }
+  toString() {
+    return this.items.join('');
+  }
+  get length() {
+    return this.items.length;
+  }
+  clear() {
+    this.items = [];
+  }
+}
+
+// 2. QUEUE (First-In, First-Out)
+// Used to manage the flow of hints. The oldest hint is given first (dequeued).
+class Queue {
+  constructor(items = []) {
+    this.items = [...items];
+  }
+  enqueue(element) {
+    this.items.push(element);
+  }
+  dequeue() {
+    if (this.isEmpty()) return null;
+    return this.items.shift();
+  }
+  isEmpty() {
+    return this.items.length === 0;
+  }
+  toArray() {
+    return [...this.items];
+  }
+}
+
+// 3. LINKED LIST 
+// Used to store the correct password sequence in memory securely.
+class ListNode {
+  constructor(value) {
+    this.value = value;
+    this.next = null;
+  }
+}
+
+class LinkedList {
+  constructor(sequenceArray) {
+    this.head = null;
+    let current = null;
+    for (let val of sequenceArray) {
+      const newNode = new ListNode(val);
+      if (!this.head) {
+        this.head = newNode;
+        current = this.head;
+      } else {
+        current.next = newNode;
+        current = newNode;
+      }
+    }
+  }
+  
+  // Validates if the user's stack matches the linked list sequence
+  verifyMatch(inputString) {
+    let current = this.head;
+    for (let char of inputString) {
+      if (!current || current.value !== char) return false;
+      current = current.next;
+    }
+    return current === null; // Must match exactly
+  }
+}
+
+// 4. TREE
+// Represents the security clearance levels of the Vault.
+class TreeNode {
+  constructor(name) {
+    this.name = name;
+    this.children = [];
+  }
+  addChild(node) {
+    this.children.push(node);
+  }
+}
+
+// Initialize the Data Structures
+const CORRECT_SEQUENCE = new LinkedList(["7", "3", "9", "2"]);
+
+const securityTree = new TreeNode("Root Security");
+const vaultNode = new TreeNode("Vault Access");
+securityTree.addChild(vaultNode);
+
+const initialClues = [
   { id: 1, text: "The first digit is a lucky number...", position: { top: '15%', left: '15%' } },
   { id: 2, text: "The second digit is a triangle's sides...", position: { top: '70%', right: '20%' } },
   { id: 3, text: "The third digit is the largest single digit...", position: { bottom: '15%', left: '25%' } },
   { id: 4, text: "The final digit is an even prime number...", position: { top: '30%', right: '15%' } },
 ];
 
+/* ========================================================================== */
+/*                               REACT APP CORE                               */
+/* ========================================================================== */
+
 function App() {
-  const [code, setCode] = useState("");
+  // Use Stack for user input
+  const [inputStack] = useState(() => new Stack());
+  const [displayCode, setDisplayCode] = useState(""); // Used to trigger React re-renders
+
+  // Use Queue for clues
+  const [clueQueue] = useState(() => new Queue(initialClues));
+  const [availableClues, setAvailableClues] = useState(clueQueue.toArray());
+  
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState(false);
   const [activeClue, setActiveClue] = useState(null);
 
   const handleKeyPress = (num) => {
-    if (unlocked || code.length >= 4) return;
+    if (unlocked || inputStack.length >= 4) return;
     setError(false);
-    setCode(prev => prev + num);
+    
+    // DSA Action: Push to Stack
+    inputStack.push(num);
+    setDisplayCode(inputStack.toString());
   };
 
   const handleDelete = () => {
-    setCode(prev => prev.slice(0, -1));
+    if (unlocked || inputStack.isEmpty()) return;
     setError(false);
+    
+    // DSA Action: Pop from Stack
+    inputStack.pop();
+    setDisplayCode(inputStack.toString());
   };
 
   const handleClear = () => {
-    setCode("");
+    if (unlocked) return;
     setError(false);
+    
+    // DSA Action: Clear Stack
+    inputStack.clear();
+    setDisplayCode(inputStack.toString());
   };
 
   useEffect(() => {
-    if (code.length === 4) {
-      if (code === CORRECT_CODE) {
+    if (inputStack.length === 4) {
+      // DSA Action: Verify Stack against Linked List
+      const isCorrect = CORRECT_SEQUENCE.verifyMatch(inputStack.toString());
+      
+      if (isCorrect) {
         setUnlocked(true);
       } else {
         setError(true);
         setTimeout(() => {
-          setCode("");
+          inputStack.clear();
+          setDisplayCode("");
           setError(false);
         }, 800);
       }
     }
-  }, [code]);
+  }, [displayCode, inputStack]);
 
   return (
     <div className="w-screen h-screen relative bg-zinc-950 overflow-hidden text-white flex items-center justify-center font-['Space_Grotesk']">
@@ -55,9 +187,9 @@ function App() {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-transparent via-zinc-950/80 to-zinc-950 pointer-events-none z-0" />
 
-      {/* Clues */}
+      {/* Render Clues from Queue */}
       <AnimatePresence>
-        {!unlocked && CLUES.map(clue => (
+        {!unlocked && availableClues.map(clue => (
           <motion.div
             key={clue.id}
             initial={{ opacity: 0, scale: 0.8 }}
@@ -131,7 +263,7 @@ function App() {
           )}
         </motion.div>
 
-        {/* Display */}
+        {/* Display from Stack */}
         <div className="w-full h-20 mb-8 bg-zinc-950/80 rounded-2xl border border-white/10 flex items-center justify-center tracking-[1em] text-4xl font-bold font-mono relative overflow-hidden">
           <AnimatePresence mode="popLayout">
             {unlocked ? (
@@ -147,7 +279,7 @@ function App() {
                 "transition-colors duration-300",
                 error ? "text-red-500" : "text-white"
               )}>
-                {code.padEnd(4, '·')}
+                {displayCode.padEnd(4, '·')}
               </span>
             )}
           </AnimatePresence>
@@ -166,7 +298,7 @@ function App() {
           <KeypadButton 
             num={<X className="w-6 h-6" />} 
             onClick={handleClear} 
-            disabled={unlocked || code.length === 0}
+            disabled={unlocked || displayCode.length === 0}
             variant="danger"
           />
           <KeypadButton 
@@ -177,7 +309,7 @@ function App() {
           <KeypadButton 
             num={"←"} 
             onClick={handleDelete} 
-            disabled={unlocked || code.length === 0}
+            disabled={unlocked || displayCode.length === 0}
             variant="warning"
           />
         </div>
